@@ -13,11 +13,28 @@ function generate_training_data(spec::ProblemSpec)
     return Array(solve(prob, spec.solver; saveat=spec.tsteps, spec.solve_kwargs...))
 end
 
+function perturb_u0(name, u0::Vector{T}, scale, seed) where {T}
+    scale == 0 && return u0
+    rng = Random.Xoshiro(seed)
+    if name == "rober"
+        s = min(scale, 1)
+        y2, y3 = 1e-3 * s * rand(rng), 0.5 * s * rand(rng)
+        return T[1 - y2 - y3, y2, y3]
+    elseif name == "vanderpol"
+        return u0 .+ T(2scale) .* Random.randn(rng, T, length(u0))
+    else
+        return u0 .* exp.(T(scale) .* Random.randn(rng, T, length(u0)))
+    end
+end
+
 function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, profile::Symbol=:default,
-                      mu::Real=100.0, epsilon::Real=0.01, n::Integer=8, lambda::Real=-1.0)
+                      mu::Real=100.0, epsilon::Real=0.01, n::Integer=8, lambda::Real=-1.0,
+                      ic_scale::Real=0.0, ic_seed::Integer=0)
     lname = lowercase(name)
     fast = profile == :fast
     profile ∈ (:default, :fast) || error("Unknown profile '$profile'. Valid: :default, :fast")
+    ic_scale == 0 || lname ∈ ("rober", "vanderpol", "pollu", "hires", "orego", "davis-skodje", "dahlquist") ||
+        error("IC perturbation not supported for '$name'")
 
     if lname == "spiral"
         u0 = T[2.0, 0.0]
@@ -34,7 +51,7 @@ function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, pr
     end
 
     if lname == "rober"
-        u0 = T[1.0, 0.0, 0.0]
+        u0 = perturb_u0(lname, T[1.0, 0.0, 0.0], ic_scale, ic_seed)
         tspan = fast ? (T(1e-6), T(1e3)) : (T(1e-6), T(1e5))
         tlen = fast ? 50 : 100
         tsteps = collect(T(10.0) .^ range(log10(tspan[1]), log10(tspan[2]); length=tlen))
@@ -52,7 +69,7 @@ function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, pr
     end
 
     if lname == "vanderpol"
-        u0 = T[2.0, 0.0]
+        u0 = perturb_u0(lname, T[2.0, 0.0], ic_scale, ic_seed)
         tspan = fast ? (T(0.0), T(200.0)) : (T(0.0), T(400.0))
         μ = T(mu)
         true_ode! = function (du, u, p, t)
@@ -69,6 +86,7 @@ function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, pr
     if lname == "pollu"
         u0 = zeros(T, 20)
         u0[2], u0[4], u0[7], u0[8], u0[9], u0[17] = T(0.2), T(0.04), T(0.1), T(0.3), T(0.01), T(0.007)
+        u0 = perturb_u0(lname, u0, ic_scale, ic_seed)
         tspan = (T(0.0), T(60.0))
         tlen = fast ? 50 : 100
         k = T[0.35, 26.6, 1.23e4, 8.6e-4, 8.2e-4, 1.5e4, 1.3e-4, 2.4e4, 1.65e4, 9.0e3,
@@ -116,6 +134,7 @@ function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, pr
     if lname == "hires"
         u0 = zeros(T, 8)
         u0[1], u0[8] = T(1.0), T(0.0057)
+        u0 = perturb_u0(lname, u0, ic_scale, ic_seed)
         tspan = (T(0.0), T(321.8122))
         tlen = fast ? 50 : 100
         true_ode! = function (du, u, p, t)
@@ -138,7 +157,7 @@ function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, pr
     end
 
     if lname == "orego"
-        u0 = T[1.0, 2.0, 3.0]
+        u0 = perturb_u0(lname, T[1.0, 2.0, 3.0], ic_scale, ic_seed)
         tspan = fast ? (T(0.0), T(180.0)) : (T(0.0), T(360.0))
         s, q, w = T(77.27), T(8.375e-6), T(0.161)
         true_ode! = function (du, u, p, t)
@@ -156,7 +175,7 @@ function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, pr
     end
 
     if lname == "davis-skodje"
-        u0 = T[1.0, 2.0]
+        u0 = perturb_u0(lname, T[1.0, 2.0], ic_scale, ic_seed)
         tspan = (T(0.0), T(15.0))
         tlen = fast ? 300 : 600
         γ = T(1 / epsilon)
@@ -190,7 +209,7 @@ function make_problem(name::AbstractString; T::Type{<:AbstractFloat}=Float32, pr
         #     vcat(0, 10 .^ range(...)) pattern): for large |lambda|, the whole transient
         #     happens near t=0, so linear spacing would waste almost every observation on
         #     the already-decayed-to-~0 tail.
-        u0 = T[1.0]
+        u0 = perturb_u0(lname, T[1.0], ic_scale, ic_seed)
         tspan = (T(0.0), T(1.0))
         tlen = fast ? 50 : 100
         λ = T(lambda)

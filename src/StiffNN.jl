@@ -7,6 +7,7 @@ using OrdinaryDiffEqRosenbrock: Rodas5, Rodas5P
 using OrdinaryDiffEqSDIRK: Kvaerno5
 
 using Statistics
+using Lux: Random   # Random via Lux (not a direct dep of StiffNN)
 using SciMLBase: successful_retcode
 import SciMLLogging as SL
 using ForwardDiff, LinearAlgebra

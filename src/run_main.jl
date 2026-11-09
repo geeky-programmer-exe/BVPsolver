@@ -104,6 +104,14 @@ function parse_cli()
             help = "Gaussian noise std as a fraction of each species' range (0.01 = 1%)"
             arg_type = Float64
             default = 0.0
+        "--ic-scale"
+            help = "Initial-condition perturbation size (0 = the problem's default u0; see perturb_u0 in problems.jl)"
+            arg_type = Float64
+            default = 0.0
+        "--ic-seed"
+            help = "RNG seed for the initial-condition perturbation (independent of --seed)"
+            arg_type = Int
+            default = 0
         "--pretraining"
             help = "Pretraining stage run before --training"
             arg_type = String
@@ -175,7 +183,9 @@ function main(args = parse_cli())
 
     cfg     = CONFIGS[config_key(problem)]
     spec    = make_problem(problem; T = Float64, profile = profile,
+                           ic_scale = args["ic-scale"], ic_seed = args["ic-seed"],
                            problem_kwargs(problem, param)...)
+    args["ic-scale"] > 0 && println("perturbed u0 (ic-scale=$(args["ic-scale"]), ic-seed=$(args["ic-seed"])): $(spec.u0)")
     Ydata   = generate_training_data(spec)
     d, tlen = length(spec.u0), length(spec.tsteps)
     if sigma > 0
